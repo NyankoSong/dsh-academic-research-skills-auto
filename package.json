@@ -1,0 +1,75 @@
+{
+  "name": "dsh-academic-research-skills-auto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Academic Research Skills (ARS) for DeepSeek Harness: five research/writing/review/screening skills and sixteen /ars-* commands, automatically synced from pinned upstream releases.",
+  "type": "module",
+  "main": "lib/startup.js",
+  "exports": {
+    ".": "./lib/startup.js",
+    "./startup": "./lib/startup.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "catalog.json",
+    "source.lock.json",
+    "manifest.json",
+    "skills",
+    "commands",
+    "scripts",
+    "shared",
+    "agents",
+    "docs/*.md",
+    "docs/design",
+    "examples",
+    ".claude",
+    "MODE_REGISTRY.md",
+    "THIRD_PARTY.md",
+    "GOVERNANCE.md",
+    "requirements*.txt",
+    "LICENSE",
+    "NOTICE.md",
+    "CITATION.cff",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "verify": "node tooling/verify-package.mjs",
+    "sync": "node tooling/sync-upstream.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "node": ">=24.9.0",
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "packageManager": "pnpm@12.15.0",
+  "devDependencies": {
+    "yaml": "2.9.1"
+  },
+  "license": "CC-BY-NC-4.0",
+  "author": {
+    "name": "NyankoSong"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NyankoSong/dsh-academic-research-skills-auto.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "academic-research",
+    "ARS",
+    "skills"
+  ]
+}

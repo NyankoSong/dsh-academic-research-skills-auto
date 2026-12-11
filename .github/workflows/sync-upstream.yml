@@ -1,0 +1,132 @@
+name: sync-upstream
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Published upstream release tag (empty uses the latest release)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Resolve published upstream release
+        id: upstream
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          repo='Imbad0202/academic-research-skills'
+          api="https://api.github.com/repos/$repo"
+          if [ -n "$REQUESTED_TAG" ]; then
+            tag="$REQUESTED_TAG"
+          else
+            tag=$(curl -fsSL "$api/releases/latest" | jq -r .tag_name)
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          released_tag=$(curl -fsSL "$api/releases/tags/$tag" | jq -r .tag_name)
+          [ "$released_tag" = "$tag" ]
+          object_type=$(curl -fsSL "$api/git/ref/tags/$tag" | jq -r .object.type)
+          object_sha=$(curl -fsSL "$api/git/ref/tags/$tag" | jq -r .object.sha)
+          revision="$object_sha"
+          for _ in 1 2; do
+            [ "$object_type" = 'commit' ] && break
+            [ "$object_type" = 'tag' ]
+            tag_object=$(curl -fsSL "$api/git/tags/$object_sha")
+            revision=$(jq -r .object.sha <<<"$tag_object")
+            object_type=$(jq -r .object.type <<<"$tag_object")
+            object_sha="$revision"
+          done
+          [ "$object_type" = 'commit' ]
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          printf 'tag=%s\nrevision=%s\n' "$tag" "$revision" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch upstream pin anonymously
+        run: |
+          set -euo pipefail
+          mkdir -p upstream
+          git -C upstream init
+          git -C upstream remote add origin https://github.com/Imbad0202/academic-research-skills.git
+          git -c http.version=HTTP/1.1 -C upstream fetch --depth 1 origin '${{ steps.upstream.outputs.revision }}'
+          git -C upstream checkout --detach FETCH_HEAD
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate DSH plugin from upstream
+        run: |
+          node tooling/sync-upstream.mjs \
+            --source upstream \
+            --output "$GITHUB_WORKSPACE" \
+            --ref "${{ steps.upstream.outputs.tag }}" \
+            --revision "${{ steps.upstream.outputs.revision }}"
+
+      - name: Run unit and package tests
+        run: pnpm test
+
+      - name: Verify generated package
+        run: node tooling/verify-package.mjs
+
+      - name: Check Python syntax
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          files = sorted(Path('scripts').rglob('*.py')) + sorted(Path('skills').rglob('*.py'))
+          for path in files:
+              ast.parse(path.read_text(encoding='utf-8'), filename=str(path))
+          print(f'python_ast_ok files={len(files)}')
+          PY
+
+      - name: Pack plugin
+        run: pnpm pack --pack-destination dist
+
+      - name: Install DSH CLI
+        run: npm install --global @deepseek-ai/dsh@0.2.2-rc.5
+
+      - name: Run isolated DSH install smoke
+        run: node test/dsh-smoke.mjs
+
+      - name: Commit generated changes
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'No generated changes; nothing to commit.'
+            exit 0
+          fi
+          git commit -m "sync ARS ${{ steps.upstream.outputs.tag }} (${{ steps.upstream.outputs.revision }})"
+          git push origin HEAD:main
+
+      - name: Upload plugin tarball
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dsh-academic-research-skills-auto-${{ steps.upstream.outputs.tag }}
+          path: dist/*.tgz
+          retention-days: 30

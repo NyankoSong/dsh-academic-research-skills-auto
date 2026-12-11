@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Academic research skills (ARS)",
+    "description": "Write, review, and screen academic papers. In a new session type `/` and choose an `/ars-*` command (start with `/ars-plan` or `/ars-full`), or ask naturally. DOCX/PDF export and deterministic checks need Python/Pandoc, which are not installed. Skill loads add large instruction blocks. CC-BY-NC-4.0; turning it off removes all 21 entries."
+  }
+}
